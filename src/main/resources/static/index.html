@@ -76,6 +76,9 @@ const TYPES = [{ key: 'adult', label: '일반' }, { key: 'youth', label: '청소
 const count = { adult: 0, youth: 0 };
 let seats = [];
 const selected = new Set();
+let groups = [];                 // 클릭 한 번에 선택된 좌석 묶음들 (예: [['A1','A2'], ['A3']])
+const PER_CLICK = 2;             // 한 번 클릭에 선택되는 좌석 수 (남은 인원이 더 적으면 남은 만큼)
+const REQUIRE_ADJACENT = true;   // 서버 규칙(같은 행 연속 좌석)과 맞춤
 const $ = id => document.getElementById(id);
 const total = () => count.adult + count.youth;
 
@@ -90,13 +93,31 @@ async function api(url, options) {
 
 async function load() {
   seats = await api(`/api/screenings/${SCREENING_ID}/seats`);
-  selected.forEach(id => { const s = seats.find(x => x.id === id); if (!s || !s.available) selected.delete(id); });
+  groups = groups.filter(g => g.every(id => seats.find(x => x.id === id)?.available));
+  syncSelected();
   render();
 }
 
-function trimSelection() {
-  const ids = [...selected];
-  while (ids.length > total()) selected.delete(ids.pop());
+function syncSelected() { selected.clear(); groups.flat().forEach(id => selected.add(id)); }
+function clearSelection() { groups = []; selected.clear(); }
+
+/* 같은 행의 연속 좌석인지 검사 */
+function isConsecutive(ids) {
+  const list = ids.map(id => seats.find(x => x.id === id)).sort((a, b) => a.number - b.number);
+  return list.every((x, k) => x.row === list[0].row && (k === 0 || x.number === list[k - 1].number + 1));
+}
+
+/* 클릭한 좌석을 포함하는 n개의 연속 좌석을 찾는다. 오른쪽으로 먼저, 안 되면 왼쪽으로 밀어서 찾는다. */
+function findBlock(rowSeats, clicked, n) {
+  const i = rowSeats.indexOf(clicked);
+  for (let start = i; start > i - n; start--) {
+    if (start < 0 || start + n > rowSeats.length) continue;
+    const block = rowSeats.slice(start, start + n);
+    const ok = block.every((x, k) => x.available && !selected.has(x.id)
+      && (k === 0 || x.number === block[k - 1].number + 1));
+    if (ok) return block;
+  }
+  return null;
 }
 
 function renderAudience() {
@@ -114,7 +135,7 @@ function renderAudience() {
       b.setAttribute('aria-pressed', count[t.key] === n);
       b.onclick = () => {
         count[t.key] = count[t.key] === n ? 0 : n;
-        trimSelection();
+        clearSelection();   // 인원이 바뀌면 좌석을 다시 고르게 한다
         render();
       };
       row.querySelector('.aud-btns').appendChild(b);
@@ -139,10 +160,22 @@ function render() {
       b.disabled = !s.available;
       b.setAttribute('aria-label', `${s.id} 좌석 ${s.available ? '' : '(예약됨)'}`);
       b.onclick = () => {
-        if (selected.has(s.id)) { selected.delete(s.id); }
-        else if (total() === 0) { return say('좌석 선택 전에 관람 인원을 먼저 선택하세요.', false); }
-        else if (selected.size >= total()) { return say(`관람 인원(${total()}명)만큼만 좌석을 선택할 수 있습니다.`, false); }
-        else { selected.add(s.id); }
+        if (total() === 0) return say('좌석 선택 전에 관람 인원을 먼저 선택하세요.', false);
+        if (selected.has(s.id)) {                       // 선택한 묶음 취소
+          groups = groups.filter(g => !g.includes(s.id));
+          syncSelected(); say('', true); return render();
+        }
+        const remaining = total() - selected.size;
+        if (remaining === 0)
+          return say('관람 인원만큼 선택했습니다. 바꾸려면 선택한 좌석을 눌러 취소하세요.', false);
+        const size = Math.min(PER_CLICK, remaining);     // 3명이면 2석 → 1석 순서
+        const block = findBlock(rows[r], s, size);
+        if (!block) return say(`이 위치에는 연속된 ${size}석을 선택할 수 없습니다.`, false);
+        const ids = block.map(x => x.id);
+        if (REQUIRE_ADJACENT && !isConsecutive([...selected, ...ids]))
+          return say('선택한 좌석과 같은 행의 연속된 자리여야 합니다.', false);
+        groups.push(ids);
+        syncSelected(); say('', true);
         render();
       };
       div.appendChild(b);
@@ -157,7 +190,7 @@ function render() {
   $('reserveBtn').disabled = total() === 0 || picked.length !== total();
 }
 
-$('resetBtn').onclick = () => { count.adult = 0; count.youth = 0; selected.clear(); say('', true); render(); };
+$('resetBtn').onclick = () => { count.adult = 0; count.youth = 0; clearSelection(); say('', true); render(); };
 
 $('reserveBtn').onclick = async () => {
   try {
@@ -166,7 +199,7 @@ $('reserveBtn').onclick = async () => {
       body: JSON.stringify({ screeningId: SCREENING_ID, seatIds: [...selected],
                              adultCount: count.adult, youthCount: count.youth })
     });
-    selected.clear(); count.adult = 0; count.youth = 0;
+    clearSelection(); count.adult = 0; count.youth = 0;
     say(`예약 완료! 예약번호 ${r.id} (일반 ${r.adultCount}명, 청소년 ${r.youthCount}명 / ${r.seatIds.join(', ')}), 추가요금 ${r.totalSurcharge.toLocaleString()}원`, true);
   } catch (e) { say(e.message, false); }
   await load();
