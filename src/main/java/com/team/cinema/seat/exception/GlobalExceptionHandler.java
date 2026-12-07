@@ -16,7 +16,7 @@ public class GlobalExceptionHandler {
     @ExceptionHandler({SeatNotFoundException.class, ReservationNotFoundException.class, ScreeningNotFoundException.class})
     public ResponseEntity<Map<String, String>> notFound(RuntimeException e) { return body(HttpStatus.NOT_FOUND, e); }
 
-    @ExceptionHandler({InvalidSeatSelectionException.class, IllegalStateException.class})
+    @ExceptionHandler({InvalidSeatSelectionException.class, IllegalStateException.class, IllegalArgumentException.class})
     public ResponseEntity<Map<String, String>> badRequest(RuntimeException e) { return body(HttpStatus.BAD_REQUEST, e); }
 
     private ResponseEntity<Map<String, String>> body(HttpStatus s, RuntimeException e) {

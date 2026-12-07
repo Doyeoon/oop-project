@@ -33,6 +33,10 @@
   #msg { min-height: 24px; font-weight: 600; }
   #msg.err { color: #c5221f; } #msg.ok { color: #137333; }
   input { padding: 7px; width: 90px; }
+  .total { font-weight: 700; margin-top: 6px; }
+  #payBox[hidden] { display: none; }
+  #payBtn { padding: 8px 14px; border: 0; border-radius: 6px; background: #d93a1d; color: #fff; cursor: pointer; margin-top: 10px; }
+  #payBtn:disabled { background: #aaa; cursor: not-allowed; }
 </style>
 </head>
 <body>
@@ -63,11 +67,13 @@
   <button id="reserveBtn" disabled>선택한 좌석 예약하기</button>
 </div>
 <div id="msg" role="status"></div>
+<section class="box" id="payBox" hidden aria-label="결제">
+  <h2>결제</h2>
+  <div id="payInfo" style="color:#555;margin:6px 0"></div>
+  <div id="fare"></div>
+  <button id="payBtn">결제하기</button>
+</section>
 
-<hr>
-<h2>예약 취소</h2>
-<label>예약 번호 <input id="cancelId" type="number" min="1"></label>
-<button id="cancelBtn">예약 취소하기</button>
 
 <script>
 const SCREENING_ID = 1;
@@ -191,29 +197,49 @@ function render() {
 }
 
 $('resetBtn').onclick = () => { count.adult = 0; count.youth = 0; clearSelection(); say('', true); render(); };
+let lastReservation = null;
 
+async function showFare(r) {
+  const f = await api(`/api/reservations/${r.id}/fare`);
+  const won = n => n.toLocaleString() + '원';
+  $('payInfo').textContent = `예약번호 ${r.id} (${r.seatIds.join(', ')})`;
+  $('fare').innerHTML =
+          `<div>일반 ${r.adultCount}명 · ${won(f.adultTotal)}</div>` +
+          `<div>청소년 ${r.youthCount}명 · ${won(f.youthTotal)}</div>` +
+          `<div>좌석 추가요금 · ${won(f.seatSurcharge)}</div>` +
+          `<div class="total">총 결제 금액 · ${won(f.totalPrice)}</div>`;
+  $('payBtn').disabled = false;
+  $('payBox').hidden = false;
+}
+
+$('payBtn').onclick = async () => {
+  if (!lastReservation) return;
+  try {
+    const p = await api(`/api/reservations/${lastReservation.id}/payment`, { method: 'POST' });
+    $('payBtn').disabled = true;
+    say(`결제 완료! 결제번호 ${p.paymentId}, 결제 금액 ${p.amount.toLocaleString()}원`, true);
+  } catch (e) { say(e.message, false); }
+};
 $('reserveBtn').onclick = async () => {
   try {
     const r = await api('/api/reservations', {
-      method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ screeningId: SCREENING_ID, seatIds: [...selected],
-                             adultCount: count.adult, youthCount: count.youth })
+      method: 'POST', headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({
+        screeningId: SCREENING_ID, seatIds: [...selected],
+        adultCount: count.adult, youthCount: count.youth
+      })
     });
-    clearSelection(); count.adult = 0; count.youth = 0;
+    clearSelection();
+    count.adult = 0;
+    count.youth = 0;
     say(`예약 완료! 예약번호 ${r.id} (일반 ${r.adultCount}명, 청소년 ${r.youthCount}명 / ${r.seatIds.join(', ')}), 추가요금 ${r.totalSurcharge.toLocaleString()}원`, true);
-  } catch (e) { say(e.message, false); }
+    lastReservation = r;
+    await showFare(r);
+    } catch (e) { say(e.message, false); }
   await load();
 };
 
-$('cancelBtn').onclick = async () => {
-  const id = $('cancelId').value;
-  if (!id) return say('취소할 예약 번호를 입력하세요.', false);
-  try {
-    const r = await api(`/api/reservations/${id}`, { method: 'DELETE' });
-    say(`예약 ${r.id}번을 취소했습니다. (${r.seatIds.join(', ')})`, true);
-  } catch (e) { say(e.message, false); }
-  await load();
-};
+
 
 load().catch(e => say(e.message, false));
 </script>
