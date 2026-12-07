@@ -27,14 +27,15 @@ public class ReservationService {
         return screeningProvider.get(screeningId).getSeatMap().getAllSeats();
     }
 
-    public Reservation reserve(Long screeningId, List<String> seatIds) {
+    public Reservation reserve(Long screeningId, List<String> seatIds, Audience audience) {
         Screening screening = screeningProvider.get(screeningId);
         SeatMap seatMap = screening.getSeatMap();
         synchronized (seatMap) {                       // 같은 상영관 동시 예약 방지
             List<Seat> seats = seatMap.findSeats(seatIds);
+            audience.ensureSeatCount(seats.size());       // 관람 인원 = 좌석 수
             policies.forEach(p -> p.validate(seats));  // 다형성
             seatMap.reserveAll(seats);
-            return repository.save(new Reservation(repository.nextId(), screening, seats));
+            return repository.save(new Reservation(repository.nextId(), screening, seats, audience));
         }
     }
 

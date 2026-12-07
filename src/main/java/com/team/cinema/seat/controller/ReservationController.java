@@ -1,5 +1,6 @@
 package com.team.cinema.seat.controller;
 
+import com.team.cinema.seat.domain.Audience;
 import com.team.cinema.seat.dto.*;
 import com.team.cinema.seat.service.ReservationService;
 import org.springframework.http.HttpStatus;
@@ -23,7 +24,8 @@ public class ReservationController {
     @PostMapping("/reservations")
     public ResponseEntity<ReservationResponse> reserve(@RequestBody ReservationRequest req) {
         return ResponseEntity.status(HttpStatus.CREATED)
-                .body(ReservationResponse.from(service.reserve(req.screeningId(), req.seatIds())));
+                .body(ReservationResponse.from(service.reserve(req.screeningId(), req.seatIds(),
+                        Audience.of(req.adultCount(), req.youthCount()))));
     }
 
     @GetMapping("/reservations/{id}")

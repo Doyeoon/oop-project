@@ -7,12 +7,14 @@ public class Reservation {
     private final Long id;
     private final Screening screening;
     private final List<Seat> seats;
+    private final Audience audience;
     private ReservationStatus status = ReservationStatus.CONFIRMED;
 
-    public Reservation(Long id, Screening screening, List<Seat> seats) {
+    public Reservation(Long id, Screening screening, List<Seat> seats, Audience audience) {
         this.id = id;
         this.screening = screening;
         this.seats = List.copyOf(seats);
+        this.audience = audience;
     }
 
     public void cancel() {
@@ -30,5 +32,6 @@ public class Reservation {
     public Long getId() { return id; }
     public Screening getScreening() { return screening; }
     public List<Seat> getSeats() { return seats; }
+    public Audience getAudience() { return audience; }
     public ReservationStatus getStatus() { return status; }
 }
