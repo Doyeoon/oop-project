@@ -1,6 +1,5 @@
 package com.team.cinema.seat.dto;
 
-import com.team.cinema.seat.domain.Charge;
 import com.team.cinema.common.AudienceType;
 import com.team.cinema.seat.domain.Reservation;
 import com.team.cinema.seat.domain.Seat;
@@ -15,6 +14,6 @@ public record ReservationResponse(Long id, Long screeningId, List<String> seatId
                 r.getAudience().getCount(AudienceType.ADULT),
                 r.getAudience().getCount(AudienceType.YOUTH),
                 r.getTotalSurcharge(), r.getStatus().name(),
-                r.getPayment().filter(Charge::isCancelled).map(Charge::getAmount).orElse(0));
+                r.getRefundedAmount());
     }
 }
