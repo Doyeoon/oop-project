@@ -1,65 +1,80 @@
-# oop-team-project
+# 영화관 좌석 예약 (좌석 예약 파트)
 
-## 1. 프로젝트 소개
-본 프로젝트는 Java 객체지향 프로그래밍을 기반으로 영화관의 영화 및 상영 정보 조회, 좌석 예약, 요금 계산 기능을 구현하는 영화관 관리 시스템입니다. 
+## 실행 방법
+1. JDK 17 설치
+2. 프로젝트 루트에서 `gradle wrapper` 실행(최초 1회) 후 `./gradlew bootRun`
+   (IntelliJ에서 폴더를 Gradle 프로젝트로 열고 `CinemaApplication` 실행도 가능)
+3. 브라우저에서 http://localhost:8080 접속
+4. 테스트: `./gradlew test`
 
-## 2. 주요 기능
-### 영화 및 상영 정보 조회
-- 영화 목록 조회
-- 영화 상세 정보
-- 극장 및 상영관 선택
-- 날짜 및 상영 시간 선택
-### 좌석 예약
-- 관람 인원 선택
-- 상영 회차별 좌석 배치 확인
-- 좌석 선택 및 예약
-- 이미 예약된 좌석의 중복 예약 방지
-### 요금 계산
-- 일반 및 청소년 등 인원 유형별 요금 계산
-- 조조 등 시간대별 할인 적용
-- 좌석 및 상영관 유형에 따른 요금 차등 적용
-### 결제 및 예약 확인
-- 최종 결제 금액 확인
-- 가상 결제 처리
-- 예약 내역 확인
-
-## 3. 개발 환경
-| 구분 | 사용 기술 |
-|---|---|
-| Programming Language | Java |
-| Frontend | HTML, CSS, JavaScript |
-| IDE | IntelliJ IDEA |
-| Version Control | Git, GitHub |
-
-## 4. 프로젝트 구조
-
-## 5. 객체지향 프로그래밍 적용
-### 5.1 은닉성
-### 5.2 상속성
-### 5.3 다형성
-### 5.4 추상성
-
-## 6. 팀원 및 역할 분담
-| 팀원 | 담당 영역 | 주요 작업 |
+## API
+| 메서드 | 경로 | 설명 |
 |---|---|---|
-| 강수미(팀장) | 영화·상영 관리 | 영화 및 상영 정보 관리 |
-| 김아린 | 좌석 및 예약 관리 | 관람 인원 선택, 좌석 선택 및 예약, 중복 예약 방지 |
-| 김도연 | 요금 및 결제 관리 | 요금 계산, 할인 정책, 결제 처리 |
+| GET | /api/screenings/{id}/seats | 좌석 배치도 조회 |
+| POST | /api/reservations | 좌석 예약 `{screeningId, seatIds}` |
+| GET | /api/reservations/{id} | 예약 조회 |
+| DELETE | /api/reservations/{id} | 예약 취소 |
 
-## 7. GitHub 협업 방식
-1. GitHub Issues를 활용하여 작업 내용 및 수정 사항 등록
-2. 기능별 Branch 생성 후 각자 개발 진행
-3. 작업 완료 후 Commit 및 Push
-4. Pull Request 생성
-5. 다른 팀원의 코드 리뷰 및 피드백 반영
-6. 검토 완료 후 Main Branch에 Merge
-7. 통합 테스트 및 오류 수정
+## 폴더 구조
+- `seat/domain` : Seat(추상), StandardSeat, PremiumSeat, SeatMap, Reservation
+- `seat/policy` : SeatSelectionPolicy(인터페이스), MaxSeatCountPolicy, AdjacentSeatPolicy
+- `seat/service` : ReservationService, ScreeningProvider(인터페이스), PolicyConfig
+- 회차 인터페이스: `payment/policy/FareSchedule`, `seat/domain/BookedScreening`, `seat/domain/ReservableScreening`
+- `seat/repository` : ReservationRepository(인터페이스), InMemoryReservationRepository
+- `seat/controller`, `seat/dto`, `seat/exception`
 
-## 8. 기능 테스트
-- 영화 및 상영 정보 조회 테스트
-- 좌석 선택 및 중복 예약 방지 테스트
-- 예약 및 취소 테스트
-- 할인 및 요금 계산 테스트
-- 결제 및 전체 예약 과정 통합 테스트
+## OOP 적용 내용
+- **은닉성**: `Seat.status`는 private, `reserve()/release()`로만 변경하며 중복 예약은 좌석이 스스로 예외 처리. `SeatMap`은 내부 Map을 노출하지 않고 불변 복사본만 반환. `Reservation.seats`도 불변 리스트.
+- **상속성**: 공통 속성·상태 관리는 `Seat`, 종류별 차이(추가요금, 타입명)만 하위 클래스.
+- **다형성**: `List<Seat>`에서 `getSurcharge()` 호출, `List<SeatSelectionPolicy>`를 순회하며 `validate()` 호출.
+- **추상성**: `Seat`, `SeatSelectionPolicy`, `ReservationRepository`, `ScreeningProvider`, `ReservableScreening`, `BookedScreening`, `FareSchedule`. 새 좌석 유형은 `Seat` 하위 클래스 추가, 새 규칙은 Policy 구현체 + Bean 등록만으로 확장.
 
-## 9. AI 활용
+## 책임 분리
+- Seat: 자기 상태 검증 / SeatMap: 좌석 조회·일괄 예약 / Policy: 선택 규칙 / Reservation: 총 추가요금·취소 / Service: 흐름 조율
+
+## 팀 파트 연동
+- 영화 선택 파트: `ScreeningProvider` 구현체가 `ReservableScreening` 제공
+- 요금 파트: `Reservation.getSeats()` / `getTotalSurcharge()` 사용
+
+## 생성형 AI 활용 (작성 필요)
+- 사용 도구: 
+- 활용 수준(0~4단계): 
+- 주요 활용 내용 / 직접 검토·수정한 부분: 
+
+## 기능 테스트 결과 (작성 필요)
+`./gradlew test` 결과와 화면 테스트 결과를 기록하세요.
+
+## 관람 인원 선택 (일반/청소년)
+- 좌석 선택 전에 `Audience`(일반/청소년 인원, 최대 8명)를 먼저 선택한다.
+- 선택한 좌석 수는 관람 인원과 같아야 예약할 수 있다 (`Audience.ensureSeatCount`).
+- `POST /api/reservations` 요청에 `adultCount`, `youthCount` 추가. 응답에도 포함.
+- 요금 파트: `Reservation.getAudience().getCount(AudienceType.ADULT / YOUTH)`로 유형별 인원 조회.
+- 설계: `AudienceType`(enum) + `Audience`(불변 객체, 스스로 검증). 새 유형을 추가하려면 현재는 요금표·요금 계산·요청/응답·화면도 함께 수정해야 한다.
+
+## 요금 계산/결제
+- `ReservationPaymentService` 가 요금을 계산하고 `PaymentService` 에 결제를 요청한다.
+- 예약 상태: `PENDING`(결제 대기) → `PAID` → `CANCELED`. 결제·취소 가능 여부는 `Reservation` 이 판단하며 상영 시작 후에는 둘 다 불가.
+- 예약을 취소하면 환불과 좌석 해제가 함께 처리된다.
+- API: `GET /api/reservations/{id}/fare`, `POST /api/reservations/{id}/payment` `{method: "CARD"|"POINT", installmentMonths}`, `DELETE /api/reservations/{id}`(취소·환불)
+
+### 결제 파트 OOP
+- **추상성**: `PaymentMethod` 인터페이스
+- **상속성**: `ValidatedPaymentMethod` 가 공통 금액 검사를 맡고 `CardPayment`, `PointPayment` 가 승인 방식을 구현
+- **다형성**: `PaymentService`, `Payment` 는 수단을 구분하지 않고 `pay()`, `refund()` 호출
+- **은닉성**: `PointWallet` 잔액은 `use()`/`restore()` 로만 변경
+
+## 영화/상영 정보 파트 연동
+- 접속 흐름: `/` → `/movies.html`(영화 선택) → `/index.html?screeningId=N`(좌석 선택·결제)
+- `MovieRepository` 가 `ScreeningProvider` 를 구현한다.
+- `Screening` 은 `ReservableScreening` 을 구현한다. 좌석·결제 파트는 `Screening` 대신 인터페이스에만 의존한다.
+- 좌석 해제 권한은 `SeatHold` 에 담겨 `Reservation` 만 사용한다.
+- 주말·조조 여부는 `Screening`, 요금 타입 변환은 `ScreeningFareConditionResolver` 담당.
+
+## 설계 개선 내용
+| 변경 전 | 변경 후 | 이유 |
+|---|---|---|
+| 서비스의 Map 이 예약-결제를 연결 | `Reservation` 이 `Payment` 보유 | 취소 시 환불 누락 방지 |
+| 결제수단 개념 없음 | `PaymentMethod` 계층 | 수단별 승인·환불을 다형성으로 처리 |
+| `Screening` 이 요금 타입 반환 | 일정 정보만 제공 | 영화 → 결제 의존 제거 |
+| 좌석표와 좌석 상태 변경이 외부에 공개 | `Screening` 을 통해서만 예약, `SeatHold` 로만 해제 | 이중 예약 방지 |
+| 좌석·결제 파트가 `Screening` 직접 참조 | 필요한 기능별 인터페이스 3개에 의존 | 의존성 역전(DIP), 인터페이스 분리(ISP) |

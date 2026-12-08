@@ -1,5 +1,6 @@
 package com.team.cinema.seat.domain;
 
+import com.team.cinema.seat.policy.SeatSelectionPolicy;
 import com.team.cinema.seat.exception.InvalidSeatSelectionException;
 import com.team.cinema.seat.exception.SeatAlreadyReservedException;
 import com.team.cinema.seat.exception.SeatNotFoundException;
@@ -23,12 +24,23 @@ public class SeatMap {
     }
 
     /** 먼저 전부 검사한 뒤 예약하므로 중간에 실패해도 일부만 예약되지 않는다. */
-    public void reserveAll(List<Seat> targets) {
+    void reserveAll(List<Seat> targets) {
         targets.forEach(s -> {
             if (!s.isAvailable()) throw new SeatAlreadyReservedException(s.getId());
         });
         targets.forEach(Seat::reserve);
     }
+
+    /** 조회 → 인원 확인 → 선택 규칙 → 예약을 한 번에 처리한다. (동시 예약 방지) */
+    public synchronized SeatHold reserve(List<String> ids, Audience audience, List<SeatSelectionPolicy> policies) {
+        List<Seat> targets = findSeats(ids);
+        audience.ensureSeatCount(targets.size());
+        policies.forEach(p -> p.validate(targets));   // 다형성
+        reserveAll(targets);
+        return new SeatHold(this, targets);
+    }
+
+    synchronized void release(List<Seat> targets) { targets.forEach(Seat::release); }
 
     public List<Seat> getAllSeats() { return List.copyOf(seats.values()); }
 }

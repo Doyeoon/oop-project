@@ -1,3 +1,4 @@
 package com.team.cinema.seat.domain;
 
-public enum ReservationStatus { CONFIRMED, CANCELED }
+/** 결제 대기 → 결제 완료 → 취소 */
+public enum ReservationStatus { PENDING, PAID, CANCELED }
