@@ -1,80 +1,199 @@
-# 영화관 좌석 예약 (좌석 예약 파트)
+# 영화관 좌석 예약 및 결제 시스템
 
-## 실행 방법
-1. JDK 17 설치
-2. 프로젝트 루트에서 `gradle wrapper` 실행(최초 1회) 후 `./gradlew bootRun`
-   (IntelliJ에서 폴더를 Gradle 프로젝트로 열고 `CinemaApplication` 실행도 가능)
-3. 브라우저에서 http://localhost:8080 접속
-4. 테스트: `./gradlew test`
+## 1. 프로젝트 개요
+- 프로젝트명: 영화관 좌석 예약 및 결제 시스템 (cinema-seat)
+- 개발 목적: 영화 선택부터 좌석 예약, 요금 계산, 결제·환불까지의 흐름을 구현하며 객체지향 4대 원리를 실제 설계에 적용한다.
+- 구현 형태: 웹 애플리케이션 (Spring Boot + HTML/JavaScript)
 
-## API
+### 주요 기능
+- 영화: 목록, 제목·장르·관람등급 검색, 정렬(개봉일·평점·가나다), 상세 정보, 상영 회차 선택
+- 좌석: 관람 인원(일반/청소년, 최대 8명) 선택, 좌석 배치도, 같은 행 연속 좌석 예약, 예약 취소
+- 요금: 상영관 종류, 평일/주말, 조조/일반, 관람 유형, 좌석 추가요금에 따른 계산
+- 결제: 카드·포인트 모의 결제, 예약 취소 시 자동 환불
+- 예외 처리: 지난 회차, 청소년 관람불가, 중복 예약, 포인트 부족, 중복 결제
+
+## 2. 팀 구성 및 역할 분담
+| 이름 | 담당 파트 | 주요 작업 |
+|---|---|---|
+| 강수미 | 영화·상영 정보 | [작성] |
+| 김아린 | 좌석 예약 | 좌석 배치도와 좌석 선택 화면, 관람 인원 선택, 좌석 선택 규칙(SeatSelectionPolicy), 예약·취소 흐름, 예약 상태 관리(Reservation), 영화·요금 파트와의 연결(인터페이스), 패키지 순환 의존 정리 |
+| 김도연 | 요금 계산·결제 | [작성] |
+
+## 3. 개발 환경
+- 언어: Java 17
+- 프레임워크: Spring Boot 3.3.5
+- 빌드 도구: Gradle 8.14.3 (wrapper)
+- 개발 도구: IntelliJ IDEA 2026.2.3
+- 사용 라이브러리: spring-boot-starter-web, spring-boot-starter-test(JUnit 5)
+- 데이터 저장: 메모리 저장소 (DB 없음, 서버를 다시 켜면 초기화)
+
+## 4. 프로젝트 폴더 구조
+```
+src/main/java/com/team/cinema
+├─ CinemaApplication.java      실행 시작점
+├─ common                      여러 파트가 함께 쓰는 값 (TheaterType, AudienceType, FareSchedule)
+├─ movie                       영화·상영 정보
+│  ├─ controller               영화·회차 API
+│  ├─ service                  검색, 회차 선택
+│  ├─ domain                   Movie, Screening, Theater와 하위 클래스, 각종 enum
+│  ├─ filter / sort            검색 조건, 정렬 기준
+│  ├─ repository               영화·회차 저장, 샘플 데이터
+│  └─ dto / exception
+├─ seat                        좌석 예약
+│  ├─ controller               좌석·예약 API
+│  ├─ service                  예약·취소 흐름, ScreeningProvider, 규칙 등록
+│  ├─ domain                   Seat, SeatMap, SeatHold, Reservation, Audience, Charge, 회차 인터페이스
+│  ├─ policy                   좌석 선택 규칙
+│  ├─ repository               예약 저장
+│  └─ dto / exception
+└─ payment                     요금·결제
+   ├─ controller               요금 조회·결제 API
+   ├─ service                  PriceCalculator, PaymentService, ReservationPaymentService
+   ├─ method                   결제수단
+   ├─ policy                   요금 조건 변환 (FareConditionResolver)
+   ├─ domain                   Payment, FareBreakdown 등
+   ├─ repository               결제 저장
+   └─ config                   객체 등록
+src/main/resources/static      movies.html(영화 선택), index.html(좌석 예약·결제)
+src/test/java                  자동 테스트
+```
+
+### 패키지 의존 방향 (순환 의존 없음)
+```
+common  ←  seat  ←  movie
+              ↑
+          payment
+```
+- `common`: 여러 파트가 함께 쓰는 값. 다른 패키지에 의존하지 않는다.
+- `seat`: 결제 파트의 클래스를 알지 못한다. 예약이 알아야 하는 결제 정보는 `seat.domain.Charge` 인터페이스로 받고, 결제 파트의 `Payment`가 이를 구현한다. (의존성 역전)
+- `movie`, `payment`: `seat`, `common`만 사용하며 서로를 참조하지 않는다.
+- `PackageDependencyTest`가 소스의 import를 읽어 이 방향을 지키는지 자동으로 검사한다.
+
+## 5. 실행 방법
+1. JDK 17을 설치한다.
+2. IntelliJ에서 cinema-seat 폴더를 Gradle 프로젝트로 연다.
+3. Gradle 새로고침 후 CinemaApplication을 실행한다.
+4. 브라우저에서 http://localhost:8080 에 접속한다.
+
+터미널(Windows PowerShell)에서 실행할 경우
+```
+.\gradlew.bat clean test
+.\gradlew.bat bootRun
+```
+macOS/Linux는 `./gradlew clean test`, `./gradlew bootRun`
+
+### API
 | 메서드 | 경로 | 설명 |
 |---|---|---|
-| GET | /api/screenings/{id}/seats | 좌석 배치도 조회 |
-| POST | /api/reservations | 좌석 예약 `{screeningId, seatIds}` |
+| GET | /api/movies | 영화 검색·정렬 |
+| GET | /api/movies/{id} | 영화 상세 |
+| GET | /api/movies/{id}/screenings | 상영 회차 목록 |
+| GET | /api/movie-options | 검색 선택지 |
+| GET | /api/screenings/{id} | 회차 선택 |
+| GET | /api/screenings/{id}/seats | 좌석 배치도 |
+| POST | /api/reservations | 좌석 예약 |
 | GET | /api/reservations/{id} | 예약 조회 |
-| DELETE | /api/reservations/{id} | 예약 취소 |
+| DELETE | /api/reservations/{id} | 예약 취소 및 환불 |
+| GET | /api/reservations/{id}/fare | 요금 조회 |
+| POST | /api/reservations/{id}/payment | 결제 |
 
-## 폴더 구조
-- `seat/domain` : Seat(추상), StandardSeat, PremiumSeat, SeatMap, Reservation
-- `seat/policy` : SeatSelectionPolicy(인터페이스), MaxSeatCountPolicy, AdjacentSeatPolicy
-- `seat/service` : ReservationService, ScreeningProvider(인터페이스), PolicyConfig
-- 회차 인터페이스: `payment/policy/FareSchedule`, `seat/domain/BookedScreening`, `seat/domain/ReservableScreening`
-- `seat/repository` : ReservationRepository(인터페이스), InMemoryReservationRepository
-- `seat/controller`, `seat/dto`, `seat/exception`
+## 6. OOP 적용 내용
 
-## OOP 적용 내용
-- **은닉성**: `Seat.status`는 private, `reserve()/release()`로만 변경하며 중복 예약은 좌석이 스스로 예외 처리. `SeatMap`은 내부 Map을 노출하지 않고 불변 복사본만 반환. `Reservation.seats`도 불변 리스트.
-- **상속성**: 공통 속성·상태 관리는 `Seat`, 종류별 차이(추가요금, 타입명)만 하위 클래스.
-- **다형성**: `List<Seat>`에서 `getSurcharge()` 호출, `List<SeatSelectionPolicy>`를 순회하며 `validate()` 호출.
-- **추상성**: `Seat`, `SeatSelectionPolicy`, `ReservationRepository`, `ScreeningProvider`, `ReservableScreening`, `BookedScreening`, `FareSchedule`. 새 좌석 유형은 `Seat` 하위 클래스 추가, 새 규칙은 Policy 구현체 + Bean 등록만으로 확장.
-
-## 책임 분리
-- Seat: 자기 상태 검증 / SeatMap: 좌석 조회·일괄 예약 / Policy: 선택 규칙 / Reservation: 총 추가요금·취소 / Service: 흐름 조율
-
-## 팀 파트 연동
-- 영화 선택 파트: `ScreeningProvider` 구현체가 `ReservableScreening` 제공
-- 요금 파트: `Reservation.getSeats()` / `getTotalSurcharge()` 사용
-
-## 생성형 AI 활용 (작성 필요)
-- 사용 도구: 
-- 활용 수준(0~4단계): 
-- 주요 활용 내용 / 직접 검토·수정한 부분: 
-
-## 기능 테스트 결과 (작성 필요)
-`./gradlew test` 결과와 화면 테스트 결과를 기록하세요.
-
-## 관람 인원 선택 (일반/청소년)
-- 좌석 선택 전에 `Audience`(일반/청소년 인원, 최대 8명)를 먼저 선택한다.
-- 선택한 좌석 수는 관람 인원과 같아야 예약할 수 있다 (`Audience.ensureSeatCount`).
-- `POST /api/reservations` 요청에 `adultCount`, `youthCount` 추가. 응답에도 포함.
-- 요금 파트: `Reservation.getAudience().getCount(AudienceType.ADULT / YOUTH)`로 유형별 인원 조회.
-- 설계: `AudienceType`(enum) + `Audience`(불변 객체, 스스로 검증). 새 유형을 추가하려면 현재는 요금표·요금 계산·요청/응답·화면도 함께 수정해야 한다.
-
-## 요금 계산/결제
-- `ReservationPaymentService` 가 요금을 계산하고 `PaymentService` 에 결제를 요청한다.
-- 예약 상태: `PENDING`(결제 대기) → `PAID` → `CANCELED`. 결제·취소 가능 여부는 `Reservation` 이 판단하며 상영 시작 후에는 둘 다 불가.
-- 예약을 취소하면 환불과 좌석 해제가 함께 처리된다.
-- API: `GET /api/reservations/{id}/fare`, `POST /api/reservations/{id}/payment` `{method: "CARD"|"POINT", installmentMonths}`, `DELETE /api/reservations/{id}`(취소·환불)
-
-### 결제 파트 OOP
-- **추상성**: `PaymentMethod` 인터페이스
-- **상속성**: `ValidatedPaymentMethod` 가 공통 금액 검사를 맡고 `CardPayment`, `PointPayment` 가 승인 방식을 구현
-- **다형성**: `PaymentService`, `Payment` 는 수단을 구분하지 않고 `pay()`, `refund()` 호출
-- **은닉성**: `PointWallet` 잔액은 `use()`/`restore()` 로만 변경
-
-## 영화/상영 정보 파트 연동
-- 접속 흐름: `/` → `/movies.html`(영화 선택) → `/index.html?screeningId=N`(좌석 선택·결제)
-- `MovieRepository` 가 `ScreeningProvider` 를 구현한다.
-- `Screening` 은 `ReservableScreening` 을 구현한다. 좌석·결제 파트는 `Screening` 대신 인터페이스에만 의존한다.
-- 좌석 해제 권한은 `SeatHold` 에 담겨 `Reservation` 만 사용한다.
-- 주말·조조 여부는 `Screening`, 요금 타입 변환은 `ScreeningFareConditionResolver` 담당.
-
-## 설계 개선 내용
-| 변경 전 | 변경 후 | 이유 |
+### 은닉성(캡슐화)
+| 적용 클래스 | 내용 | 이유 |
 |---|---|---|
-| 서비스의 Map 이 예약-결제를 연결 | `Reservation` 이 `Payment` 보유 | 취소 시 환불 누락 방지 |
-| 결제수단 개념 없음 | `PaymentMethod` 계층 | 수단별 승인·환불을 다형성으로 처리 |
-| `Screening` 이 요금 타입 반환 | 일정 정보만 제공 | 영화 → 결제 의존 제거 |
-| 좌석표와 좌석 상태 변경이 외부에 공개 | `Screening` 을 통해서만 예약, `SeatHold` 로만 해제 | 이중 예약 방지 |
-| 좌석·결제 파트가 `Screening` 직접 참조 | 필요한 기능별 인터페이스 3개에 의존 | 의존성 역전(DIP), 인터페이스 분리(ISP) |
+| Seat | 상태는 private, reserve()/release()는 같은 패키지만 호출 | 외부에서 좌석 상태를 바꿔 이중 예약하는 것을 방지 |
+| SeatHold | 좌석 해제 권한을 Reservation만 사용 | 예약 취소를 거치지 않은 좌석 해제 방지 |
+| Reservation | 결제·취소 상태를 스스로 검사 | 중복 결제, 환불 누락 방지 |
+| PointWallet | 잔액은 use()/restore()로만 변경 | 잔액이 음수가 되는 것을 방지 |
+
+### 상속성
+| 상위 → 하위 | 공통 기능 | 하위 클래스의 역할 |
+|---|---|---|
+| Seat → StandardSeat, PremiumSeat | 위치, 예약 상태 관리 | 추가요금, 좌석 종류 |
+| Theater → NormalTheater, ReclinerTheater, DolbyAtmosTheater, FourDxTheater | 이름, 좌석 배치 생성 도우미 | 상영관 종류, 좌석 배치 |
+| ValidatedPaymentMethod → CardPayment, PointPayment | 결제 금액 검사 | 수단별 승인·환불 |
+
+### 다형성
+| 호출하는 곳 | 호출 | 실제 동작 |
+|---|---|---|
+| PaymentService.pay / Payment.cancel | method.pay() / method.refund() | 카드와 포인트가 다르게 처리 |
+| SeatMap.reserve | policy.validate() | 최대 좌석 수, 연속 좌석 규칙 |
+| Reservation.getTotalSurcharge | seat.getSurcharge() | 일반석 0원, 프리미엄석 3,000원 |
+| Screening 생성자 | theater.createSeatMap() | 상영관마다 다른 좌석 배치 |
+| MovieSelectionService.search | filter.matches() | 제목, 장르, 등급 필터 |
+
+### 추상성
+| 추상 클래스·인터페이스 | 이유 |
+|---|---|
+| Seat, Theater, ValidatedPaymentMethod | 공통 기능은 두고 달라지는 부분만 하위 클래스가 구현 |
+| PaymentMethod | 결제 코드가 결제수단 종류를 몰라도 되게 함 |
+| SeatSelectionPolicy, MovieFilter | 새 규칙·필터를 구현 클래스로 추가 |
+| ReservableScreening, BookedScreening, FareSchedule | 좌석·결제 파트가 Screening 대신 필요한 기능에만 의존 (DIP, ISP) |
+| Charge | 예약이 결제 파트의 Payment 클래스를 몰라도 금액·환불을 다루게 함 (DIP, 순환 의존 제거) |
+| ScreeningProvider, ReservationRepository, PaymentRepository, FareConditionResolver | 구현을 바꿔도 사용하는 쪽을 유지 |
+
+## 7. 생성형 AI 활용
+- 사용 도구: Claude [그 밖에 사용한 도구가 있으면 추가]
+- 활용 수준(0~4단계): [ 작성 필요 ]
+   - 0: 미사용 / 1: 개념·오류 확인 / 2: 일부 구현 / 3: 주요 기능과 구조 생성에 적극 활용 / 4: 바이브코딩 중심
+- 주요 활용 내용: 설계 검토, 오류 분석, 코드 수정(결제수단, 예약 상태, 인터페이스 분리), 테스트 작성
+- AI 생성 코드 중 팀에서 검토·수정한 부분: [실제로 검토·수정한 내용 작성]
+- 팀에서 직접 결정한 객체지향 설계
+   - 좌석·결제 파트는 Screening을 직접 참조하지 않고 인터페이스로 필요한 기능을 받는다.
+   - 요금표는 register() 방식으로 정리하고, 요금 구조 재설계는 보류한다.
+   - [팀이 결정한 다른 내용 추가]
+
+## 8. 기능 테스트 결과
+자동 테스트: 2026.12.08 / 87개 중 87개 통과 (`./gradlew clean test`)
+
+| 테스트 클래스 | 개수 | 확인하는 내용 |
+|---|---|---|
+| ReservationServiceTest | 12 | 연속 좌석 예약, 중복 예약, 일부만 예약되지 않음, 최대 좌석 수, 지난 회차, 청소년 관람불가, 회차별 좌석 독립 |
+| SeatTest | 3 | 좌석 상태 변경 규칙, 종류별 추가요금 |
+| AudienceTest | 5 | 관람 인원 구성과 좌석 수 일치 검사 |
+| PaymentIntegrationTest | 12 | 요금 계산, 카드·포인트 결제와 환불, 중복 결제, 상영 시작 후 결제·취소 불가 |
+| PriceCalculatorTest | 40 | 요금표 40가지 조합(관람 유형 × 평일/주말 × 조조/일반 × 상영관 5종)의 금액 |
+| MovieSelectionServiceTest | 14 | 영화 검색·정렬, 회차 선택, 예외 처리 |
+| PackageDependencyTest | 1 | 패키지 의존 방향(순환 없음) |
+
+| 기능 | 확인 내용 | 결과 |
+|---|---|---|
+| 영화 검색 | 제목·장르·등급 검색, 정렬 | [ ] |
+| 잘못된 영화 ID | 안내 메시지 | [ ] |
+| 지난 회차 선택 | 선택 불가 | [ ] |
+| 좌석 예약 | 인원 수만큼 연속 좌석 예약 | [ ] |
+| 청소년 관람불가 | 청소년 포함 시 예약 불가 | [ ] |
+| 요금 계산 | 상영 조건별 금액과 좌석 추가요금 | [ ] |
+| 카드 결제 | 결제 완료 | V |
+| 포인트 결제 | 차감, 잔액 부족 시 거절 | [ ] |
+| 예약 취소 | 환불, 좌석 해제, 중복 취소 거절 | [ ] |
+
+### 오류 수정 내용
+| 문제 | 수정 |
+|---|---|
+| 결제한 예약을 취소해도 결제가 남음 | 예약 취소 시 자동 환불 |
+| 상영 시작 후에도 결제·취소 가능 | 상영 시작 여부 검사 |
+| 외부에서 좌석을 해제해 이중 예약 가능 | 해제 권한을 SeatHold와 Reservation으로 제한 |
+| 실행 시각에 따라 테스트 실패 | 회차 번호로 조회하도록 변경 |
+| Gradle 9와 Spring Boot 3.3의 호환 문제 가능성 | Gradle 8.14.3으로 변경 |
+
+## 9. 객체지향 설계 개선 내용
+| 초기 설계 | 최종 설계 | 변경 이유 |
+|---|---|---|
+| 서비스의 Map이 예약과 결제를 연결 | Reservation이 Payment를 보유하고 상태 관리 | 환불 누락 방지, 책임 명확화 |
+| 결제수단 구분 없음 | PaymentMethod 계층 도입 | 수단별 동작을 다형성으로 처리 |
+| 좌석·결제 파트가 Screening 직접 참조 | 기능별 인터페이스 3개에 의존 | 결합도 감소 (DIP, ISP) |
+| Screening이 요금 타입을 반환 | 주말·조조 여부만 제공, 변환은 결제 파트 | 영화 파트와 요금 규칙 분리 |
+| 좌석표와 좌석 상태 변경이 외부에 공개 | 좌석표 은닉, SeatHold로만 해제 | 이중 예약 방지 |
+| 영화·좌석·결제 패키지가 서로를 참조(순환 의존) | 공용 값(TheaterType, AudienceType, FareSchedule)을 common으로 이동, Reservation은 Payment 대신 Charge 인터페이스에 의존 | 한 파트의 변경이 다른 파트로 번지지 않게 함, PackageDependencyTest로 방향 고정 |
+
+## 10. 한계 및 개선 방향
+
+| 구분 | 이번 구현 범위 | 향후 확장 방향 |
+|---|---|---|
+| 관람 유형 | 일반·청소년 두 유형의 요금 규칙에 집중 | 인원을 Map<AudienceType, Integer>로 묶어 우대·경로 등 유형 확장 |
+| 결제수단 | 동작이 다른 카드·포인트로 다형성 구조 구성 | ValidatedPaymentMethod를 상속해 간편결제 등 추가, 화면에 할부 선택 제공 |
+| 포인트 | 회원 기능 없이 모의 지갑으로 차감·환불 흐름 구현 | 회원 도메인을 추가해 회원별 지갑 관리 |
+| 예약 상태 | 결제 대기·완료·취소의 상태 전환 구현 | 결제 대기 시간 제한과 좌석 자동 해제, 예약번호로 결제 이어하기 |
+| 데이터 저장 | 설계 검증을 위해 메모리 저장소 사용 | ReservationRepository, PaymentRepository의 DB 구현체로 교체 |
