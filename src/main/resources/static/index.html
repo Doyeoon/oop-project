@@ -40,7 +40,9 @@
 </style>
 </head>
 <body>
+<p><a href="/movies.html">← 영화 다시 선택</a></p>
 <h1>예약</h1>
+<div id="screeningInfo" style="font-weight:600;margin-bottom:12px"></div>
 
 <section class="box" aria-label="관람인원">
   <div class="box-head">
@@ -67,16 +69,28 @@
   <button id="reserveBtn" disabled>선택한 좌석 예약하기</button>
 </div>
 <div id="msg" role="status"></div>
+
 <section class="box" id="payBox" hidden aria-label="결제">
   <h2>결제</h2>
   <div id="payInfo" style="color:#555;margin:6px 0"></div>
   <div id="fare"></div>
+  <label>결제수단
+    <select id="payMethod">
+      <option value="CARD">카드</option>
+      <option value="POINT">포인트</option>
+    </select>
+  </label>
   <button id="payBtn">결제하기</button>
 </section>
 
+<hr>
+<h2>예약 취소</h2>
+<label>예약 번호 <input id="cancelId" type="number" min="1"></label>
+<button id="cancelBtn">예약 취소하기</button>
 
 <script>
-const SCREENING_ID = 1;
+const SCREENING_ID = Number(new URLSearchParams(location.search).get('screeningId'));
+if (!SCREENING_ID) location.replace('/movies.html');   // 영화 선택 없이 들어오면 영화 선택 화면으로
 const MAX_TOTAL = 8;
 const TYPES = [{ key: 'adult', label: '일반' }, { key: 'youth', label: '청소년' }];
 const count = { adult: 0, youth: 0 };
@@ -197,6 +211,7 @@ function render() {
 }
 
 $('resetBtn').onclick = () => { count.adult = 0; count.youth = 0; clearSelection(); say('', true); render(); };
+
 let lastReservation = null;
 
 async function showFare(r) {
@@ -204,43 +219,64 @@ async function showFare(r) {
   const won = n => n.toLocaleString() + '원';
   $('payInfo').textContent = `예약번호 ${r.id} (${r.seatIds.join(', ')})`;
   $('fare').innerHTML =
-          `<div>일반 ${r.adultCount}명 · ${won(f.adultTotal)}</div>` +
-          `<div>청소년 ${r.youthCount}명 · ${won(f.youthTotal)}</div>` +
-          `<div>좌석 추가요금 · ${won(f.seatSurcharge)}</div>` +
-          `<div class="total">총 결제 금액 · ${won(f.totalPrice)}</div>`;
+    `<div>일반 ${r.adultCount}명 · ${won(f.adultTotal)}</div>` +
+    `<div>청소년 ${r.youthCount}명 · ${won(f.youthTotal)}</div>` +
+    `<div>좌석 추가요금 · ${won(f.seatSurcharge)}</div>` +
+    `<div class="total">총 결제 금액 · ${won(f.totalPrice)}</div>`;
   $('payBtn').disabled = false;
   $('payBox').hidden = false;
 }
 
-$('payBtn').onclick = async () => {
-  if (!lastReservation) return;
-  try {
-    const p = await api(`/api/reservations/${lastReservation.id}/payment`, { method: 'POST' });
-    $('payBtn').disabled = true;
-    say(`결제 완료! 결제번호 ${p.paymentId}, 결제 금액 ${p.amount.toLocaleString()}원`, true);
-  } catch (e) { say(e.message, false); }
-};
 $('reserveBtn').onclick = async () => {
   try {
     const r = await api('/api/reservations', {
-      method: 'POST', headers: {'Content-Type': 'application/json'},
-      body: JSON.stringify({
-        screeningId: SCREENING_ID, seatIds: [...selected],
-        adultCount: count.adult, youthCount: count.youth
-      })
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ screeningId: SCREENING_ID, seatIds: [...selected],
+                             adultCount: count.adult, youthCount: count.youth })
     });
-    clearSelection();
-    count.adult = 0;
-    count.youth = 0;
-    say(`예약 완료! 예약번호 ${r.id} (일반 ${r.adultCount}명, 청소년 ${r.youthCount}명 / ${r.seatIds.join(', ')}), 추가요금 ${r.totalSurcharge.toLocaleString()}원`, true);
+    clearSelection(); count.adult = 0; count.youth = 0;
     lastReservation = r;
+    say(`예약 완료! 예약번호 ${r.id} (${r.seatIds.join(', ')}). 아래에서 결제를 진행하세요.`, true);
     await showFare(r);
-    } catch (e) { say(e.message, false); }
+  } catch (e) { say(e.message, false); }
   await load();
 };
 
+$('payBtn').onclick = async () => {
+  if (!lastReservation) return;
+  try {
+    const p = await api(`/api/reservations/${lastReservation.id}/payment`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ method: $('payMethod').value, installmentMonths: 0 })
+    });
+    $('payBtn').disabled = true;
+    say(`${p.method} 결제 완료! 결제번호 ${p.paymentId}, 결제 금액 ${p.amount.toLocaleString()}원`, true);
+  } catch (e) { say(e.message, false); }
+};
 
+$('cancelBtn').onclick = async () => {
+  const id = $('cancelId').value;
+  if (!id) return say('취소할 예약 번호를 입력하세요.', false);
+  try {
+    const r = await api(`/api/reservations/${id}`, { method: 'DELETE' });
+    const refunded = r.refundedAmount ? ` 결제(${r.refundedAmount.toLocaleString()}원)도 환불되었습니다.` : '';
+    if (lastReservation && String(lastReservation.id) === String(id)) {
+      lastReservation = null; $('payBox').hidden = true;
+    }
+    say(`예약 ${r.id}번을 취소했습니다. (${r.seatIds.join(', ')})${refunded}`, true);
+  } catch (e) { say(e.message, false); }
+  await load();
+};
 
+async function loadInfo() {
+  try {
+    const sc = await api(`/api/screenings/${SCREENING_ID}`);
+    $('screeningInfo').textContent =
+      `${sc.movieTitle} · ${sc.theaterName} (${sc.theaterTypeLabel}) · ${sc.startTime.replace('T', ' ').slice(0, 16)}`;
+  } catch (e) { $('screeningInfo').textContent = e.message; }
+}
+
+loadInfo();
 load().catch(e => say(e.message, false));
 </script>
 </body>

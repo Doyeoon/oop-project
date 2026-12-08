@@ -1,7 +1,7 @@
 package com.team.cinema.seat;
 
 import com.team.cinema.seat.domain.Audience;
-import com.team.cinema.seat.domain.AudienceType;
+import com.team.cinema.common.AudienceType;
 import com.team.cinema.seat.exception.InvalidSeatSelectionException;
 import org.junit.jupiter.api.Test;
 

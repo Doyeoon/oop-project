@@ -4,6 +4,7 @@ import com.team.cinema.seat.exception.InvalidSeatSelectionException;
 
 import java.util.EnumMap;
 import java.util.Map;
+import com.team.cinema.common.AudienceType;
 
 /** 관람 인원 구성(일반/청소년 인원수). 불변 객체이며 스스로 유효성을 검증한다. */
 public class Audience {

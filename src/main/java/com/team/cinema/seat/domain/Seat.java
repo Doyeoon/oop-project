@@ -18,13 +18,13 @@ public abstract class Seat {
     public int getNumber() { return number; }
     public boolean isAvailable() { return status == SeatStatus.AVAILABLE; }
 
-    /** 좌석 스스로 상태 규칙을 검증한다. */
-    public void reserve() {
+    /** 좌석 스스로 상태 규칙을 검증한다. 같은 패키지(SeatMap, Reservation)에서만 호출할 수 있다. */
+    void reserve() {
         if (status != SeatStatus.AVAILABLE) throw new SeatAlreadyReservedException(getId());
         status = SeatStatus.RESERVED;
     }
 
-    public void release() { status = SeatStatus.AVAILABLE; }
+    void release() { status = SeatStatus.AVAILABLE; }
 
     /** 좌석 종류별 추가요금 (요금 담당 파트에서 합산) */
     public abstract int getSurcharge();
